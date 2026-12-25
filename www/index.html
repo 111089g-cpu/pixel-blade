@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Пиксельный Клинок: Колода Героя</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0f0b17;
+      --bg-panel: #1a1426;
+      --border-pixel: #4a3b66;
+      --gold: #facc15;
+      --energy-yellow: #ffd93d;
+      --rare-common: #e2e8f0;   /* Белый */
+      --rare-uncommon: #4ade80; /* Зелёный */
+      --rare-rare: #60a5fa;     /* Синий */
+      --rare-legend: #facc15;   /* Золотой */
+      --rare-epic: #c084fc;     /* Фиолетовый */
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: #08060c;
+      color: #f3f0fa;
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      image-rendering: pixelated;
+    }
+
+    #game-shell {
+      width: 100%;
+      max-width: 440px;
+      height: 100vh;
+      max-height: 860px;
+      background: var(--bg-dark);
+      border: 4px solid #3c3052;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+    }
+
+    .px-btn {
+      border: 3px solid #000;
+      box-shadow: inset -3px -3px 0 rgba(0,0,0,0.35), inset 3px 3px 0 rgba(255,255,255,0.22);
+      cursor: pointer;
+      transition: transform 0.08s ease;
+      font-family: 'Press Start 2P', monospace;
+    }
+    .px-btn:active {
+      transform: translateY(2px);
+    }
+    .px-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .rarity-common { border-color: var(--rare-common); background: linear-gradient(180deg, #334155 0%, #1e293b 100%); }
+    .rarity-uncommon { border-color: var(--rare-uncommon); background: linear-gradient(180deg, #14532d 0%, #0d2b1a 100%); }
+    .rarity-rare { border-color: var(--rare-rare); background: linear-gradient(180deg, #1e3a8a 0%, #111e42 100%); }
+    .rarity-legend { border-color: var(--rare-legend); background: linear-gradient(180deg, #713f12 0%, #2e1b0a 100%); }
+    .rarity-epic { border-color: var(--rare-epic); background: linear-gradient(180deg, #581c87 0%, #260d3a 100%); }
+
+    .game-card {
+      width: 96px;
+      min-width: 96px;
+      height: 132px;
+      border-width: 3px;
+      border-style: solid;
+      border-radius: 6px;
+      padding: 5px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      box-shadow: 0 4px 0 rgba(0,0,0,0.65);
+    }
+    .game-card:hover {
+      transform: translateY(-6px);
+      z-index: 5;
+    }
+    .game-card.unplayable {
+      opacity: 0.5;
+      filter: grayscale(0.4);
+    }
+
+    .cost-orb {
+      position: absolute;
+      top: -6px;
+      left: -6px;
+      width: 22px;
+      height: 22px;
+      background: #ffd93d;
+      color: #000;
+      border: 2px solid #000;
+      border-radius: 4px;
+      font-size: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sprite-box svg {
+      width: 100%;
+      height: 100%;
+      shape-rendering: crispEdges;
+    }
+
+    @keyframes floatBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .bob { animation: floatBob 2.2s ease-in-out infinite; }
+
+    @keyframes shakeHit {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .hit-shake { animation: shakeHit 0.25s linear; }
+
+    .hand-scroll::-webkit-scrollbar { height: 4px; }
+    .hand-scroll::-webkit-scrollbar-thumb { background: #4a3b66; border-radius: 2px; }
+    .modal-scroll::-webkit-scrollbar { width: 5px; }
+    .modal-scroll::-webkit-scrollbar-thumb { background: #5c4b75; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="game-shell">
+    <!-- ========== ВЕРХНЯЯ ПАНЕЛЬ (HUD) ========== -->
+    <header class="flex items-center justify-between px-2 py-2 bg-[#14101d] border-b-4 border-[#3c3052] text-[7px] shrink-0 z-10">
+      <div class="flex items-center gap-1.5">
+        <span id="hud-wave" class="px-1.5 py-1 bg-[#2c223d] border-2 border-[#5c4b75] text-[#facc15]">ЭТ.1 | 1/11</span>
+        <span class="px-1.5 py-1 bg-[#2c223d] border-2 border-[#5c4b75] text-[#ffd93d] flex items-center gap-1">
+          <span class="inline-block w-2 h-2 bg-[#ffd93d] border border-[#000]"></span>
+          <span id="gold-value">0</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-open-hero" class="px-btn px-2 py-1 bg-[#3b82f6] text-white text-[7px]">ГЕРОЙ</button>
+        <button id="btn-mute" class="px-btn px-1.5 py-1 bg-[#2c223d] text-[#cbd5e1] text-[7px]">ЗВУК</button>
+      </div>
+    </header>
+
+    <!-- ========== АРЕНА БОЯ ========== -->
+    <main class="flex-1 flex flex-col justify-between p-2 relative bg-gradient-to-b from-[#1e152e] via-[#171124] to-[#110c1a] overflow-hidden">
+      <!-- Сообщения / Лог -->
+      <div id="battle-log" class="text-[7px] text-[#e2e8f0] bg-[#0c0912]/80 border-2 border-[#3c3052] px-2 py-1.5 text-center truncate rounded">
+        Добро пожаловать в подземелье!
+      </div>
+
+      <!-- ВРАГ -->
+      <section class="flex flex-col items-center justify-center my-1">
+        <div id="enemy-intent" class="px-2 py-1 mb-1 bg-[#2b1f3d] border-2 border-[#facc15] text-[8px] text-[#facc15] rounded">
+          ⚔ 6
+        </div>
+        <div id="enemy-name" class="text-[8px] text-white mb-1 text-center leading-tight">СЛИЗЬ</div>
+        <div id="enemy-sprite-wrap" class="relative w-28 h-28 flex items-center justify-center cursor-pointer bob" title="Удерживайте или ПКМ для описания">
+          <div id="enemy-sprite" class="sprite-box w-24 h-24"></div>
+          <div id="enemy-block-badge" class="hidden absolute -top-1 -right-2 px-1.5 py-0.5 bg-[#3b82f6] border-2 border-black text-[7px] text-white rounded">
+            🛡 <span id="enemy-block-val">0</span>
+          </div>
+        </div>
+        <div class="w-44 h-4 bg-[#261a24] border-2 border-black mt-1 relative rounded overflow-hidden">
+          <div id="enemy-hp-bar" class="h-full bg-[#ef4444] transition-all duration-200" style="width:100%"></div>
+          <span id="enemy-hp-text" class="absolute inset-0 flex items-center justify-center text-[7px] text-white drop-shadow">28/28</span>
+        </div>
+        <div class="text-[5px] text-[#94a3b8] mt-1">Удерживай врага для информации</div>
+      </section>
+
+      <!-- ГЕРОЙ -->
+      <section class="flex items-center justify-between px-2 py-1.5 bg-[#150f20]/90 border-2 border-[#3c3052] rounded">
+        <div class="flex items-center gap-2">
+          <div id="hero-sprite" class="sprite-box w-14 h-14 bg-[#221933] border-2 border-[#4a3b66] p-1 rounded"></div>
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[8px] text-[#facc15]">РЫЦАРЬ</span>
+              <span id="hero-lvl" class="text-[6px] px-1 py-0.5 bg-[#3b2e54] text-[#4ade80] border border-black rounded">УР.1</span>
+            </div>
+            <div class="w-32 h-3.5 bg-[#241822] border-2 border-black relative rounded overflow-hidden">
+              <div id="hero-hp-bar" class="h-full bg-[#22c55e] transition-all duration-200" style="width:100%"></div>
+              <span id="hero-hp-text" class="absolute inset-0 flex items-center justify-center text-[6px] text-white">60/60</span>
+            </div>
+            <div class="w-32 h-2 bg-[#1a1629] border border-black relative rounded overflow-hidden">
+              <div id="hero-xp-bar" class="h-full bg-[#60a5fa] transition-all duration-200" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col items-end gap-1">
+          <div id="hero-block-badge" class="px-2 py-1 bg-[#1e3a8a] border-2 border-[#60a5fa] text-[7px] text-white rounded">
+            🛡 <span id="hero-block-val">0</span>
+          </div>
+          <div id="hero-dmg-badge" class="text-[6px] text-[#facc15]">
+            ⚔ +<span id="hero-dmg-val">0</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========== НИЖНЯЯ ПАНЕЛЬ (ЭНЕРГИЯ + РУКА) ========== -->
+    <footer class="bg-[#120d1c] border-t-4 border-[#3c3052] p-2 shrink-0 flex flex-col gap-2">
+      <div class="flex items-center justify-between text-[7px]">
+        <div class="flex items-center gap-2">
+          <div class="px-2 py-1 bg-[#3d2e0b] border-2 border-[#ffd93d] text-[#ffd93d] rounded">
+            ⚡ <span id="energy-text">3/3</span>
+          </div>
+          <span class="text-[#94a3b8]">КОЛОДА: <span id="draw-count">0</span></span>
+          <span class="text-[#94a3b8]">СБРОС: <span id="discard-count">0</span></span>
+        </div>
+        <button id="btn-end-turn" class="px-btn px-3 py-1.5 bg-[#e11d48] text-white text-[7px]">
+          КОНЕЦ ХОДА
+        </button>
+      </div>
+      <div id="hand-container" class="hand-scroll flex items-center gap-2 overflow-x-auto pb-1 pt-2 px-1 min-h-[146px]"></div>
+    </footer>
+
+    <!-- ========== СТАРТОВЫЙ ЭКРАН ========== -->
+    <div id="screen-start" class="absolute inset-0 bg-[#0d0914] z-50 flex flex-col items-center justify-center p-5 text-center gap-4">
+      <div class="w-24 h-24 sprite-box bob" id="start-logo-sprite"></div>
+      <h1 class="text-[14px] leading-snug text-[#facc15] drop-shadow">
+        ПИКСЕЛЬНЫЙ КЛИНОК:<br/>КОЛОДА ГЕРОЯ
+      </h1>
+      <p class="text-[7px] leading-relaxed text-[#cbbde0] max-w-[320px]">
+        Пройди 10 этажей подземелья (по 10 врагов и 1 уникальному боссу на этаж)!<br/>
+        Собирай карты, артефакты 5 редкостей, посещай Торговца и Обелиски.
+      </p>
+      <div class="flex gap-2 text-[6px]">
+        <span style="color:#e2e8f0">● БЕЛ.</span>
+        <span style="color:#4ade80">● ЗЕЛ.</span>
+        <span style="color:#60a5fa">● СИН.</span>
+        <span style="color:#facc15">● ЗОЛ.</span>
+        <span style="color:#c084fc">● ФИОЛ.</span>
+      </div>
+      <button id="btn-play" class="px-btn px-8 py-4 bg-[#22c55e] text-white text-[12px] mt-2">
+        ИГРАТЬ
+      </button>
+    </div>
+
+    <!-- ========== ОКНО НАГРАДЫ ПОСЛЕ БОЯ ========== -->
+    <div id="screen-reward" class="hidden absolute inset-0 bg-[#0b0812]/95 z-40 flex flex-col items-center justify-center p-3 gap-3">
+      <h2 id="reward-title" class="text-[11px] text-[#facc15]">ПОБЕДА!</h2>
+      <p id="reward-sub" class="text-[7px] text-[#cbd5e1] text-center">Выберите 1 карту или артефакт:</p>
+      <div id="reward-cards" class="flex flex-wrap items-center justify-center gap-2 max-w-full"></div>
+      <button id="btn-skip-reward" class="px-btn px-4 py-2 bg-[#475569] text-white text-[7px] mt-2">
+        ПРОПУСТИТЬ
+      </button>
+    </div>
+
+    <!-- ========== ОКНО ТОРГОВЦА (3 раза за забег) ========== -->
+    <div id="screen-merchant" class="hidden absolute inset-0 bg-[#0b0812]/95 z-40 flex flex-col items-center justify-between p-4">
+      <div class="flex flex-col items-center gap-1">
+        <div class="w-16 h-16 sprite-box" id="merchant-sprite"></div>
+        <h2 class="text-[11px] text-[#facc15]">ТОРГОВЕЦ</h2>
+        <div class="text-[7px] text-[#ffd93d]">ВАШЕ ЗОЛОТО: <span id="merchant-gold">0</span></div>
+      </div>
+      <div id="merchant-items" class="w-full flex flex-col gap-2 overflow-y-auto modal-scroll max-h-[58vh] px-1"></div>
+      <button id="btn-leave-merchant" class="px-btn px-6 py-2.5 bg-[#22c55e] text-white text-[8px]">
+        УЙТИ В БОЙ
+      </button>
+    </div>
+
+    <!-- ========== ОКНО ОБЕЛИСКА (5 раз за забег) ========== -->
+    <div id="screen-obelisk" class="hidden absolute inset-0 bg-[#0b0812]/95 z-40 flex flex-col items-center justify-center p-4 gap-3 text-center">
+      <div class="w-16 h-20 sprite-box bob" id="obelisk-sprite"></div>
+      <h2 class="text-[11px] text-[#c084fc]">ДРЕВНИЙ ОБЕЛИСК</h2>
+      <p class="text-[7px] text-[#cbd5e1] max-w-[300px]">
+        Выберите 1 постоянное благословение. Оно сохранится до конца забега!
+      </p>
+      <div id="obelisk-choices" class="w-full flex flex-col gap-2"></div>
+    </div>
+
+    <!-- ========== ОКНО ГЕРОЯ (КУКЛА + ИНВЕНТАРЬ) ========== -->
+    <div id="screen-hero" class="hidden absolute inset-0 bg-[#0b0812]/95 z-40 flex flex-col p-3 gap-2">
+      <div class="flex items-center justify-between border-b-2 border-[#3c3052] pb-2">
+        <h2 class="text-[10px] text-[#facc15]">ГЕРОЙ И ЭКИПИРОВКА</h2>
+        <button id="btn-close-hero" class="px-btn px-2 py-1 bg-[#e11d48] text-white text-[7px]">ЗАКРЫТЬ</button>
+      </div>
+
+      <div class="flex gap-2 items-center bg-[#191326] border-2 border-[#3c3052] p-2 rounded">
+        <div id="hero-doll-sprite" class="sprite-box w-16 h-16 bg-[#0f0b17] border-2 border-[#5c4b75] p-1 rounded shrink-0"></div>
+        <div id="hero-stats-summary" class="text-[6px] leading-relaxed text-[#e2e8f0]"></div>
+      </div>
+
+      <!-- 4 слота куклы -->
+      <div class="grid grid-cols-2 gap-1.5" id="hero-equip-slots"></div>
+
+      <!-- Баффы обелиска -->
+      <div class="bg-[#161022] border-2 border-[#3c3052] p-1.5 rounded">
+        <div class="text-[6px] text-[#c084fc] mb-1">БЛАГОСЛОВЕНИЯ ОБЕЛИСКА:</div>
+        <div id="hero-obelisk-list" class="text-[6px] text-[#cbd5e1] leading-relaxed">Пока нет</div>
+      </div>
+
+      <!-- Инвентарь -->
+      <div class="text-[7px] text-[#facc15] mt-1">ИНВЕНТАРЬ (нажми, чтобы надеть):</div>
+      <div id="hero-inventory" class="flex-1 overflow-y-auto modal-scroll grid grid-cols-2 gap-1.5 pr-1 pb-2"></div>
+    </div>
+
+    <!-- ========== ИНФОРМАЦИЯ О ВРАГЕ (Long-Press / ПКМ) ========== -->
+    <div id="screen-enemy-info" class="hidden absolute inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+      <div class="w-full max-w-[320px] bg-[#1a1426] border-4 border-[#facc15] p-4 rounded flex flex-col items-center gap-2 text-center">
+        <div id="info-enemy-sprite" class="sprite-box w-20 h-20"></div>
+        <div id="info-enemy-name" class="text-[10px] text-[#facc15]"></div>
+        <div id="info-enemy-desc" class="text-[7px] leading-relaxed text-[#e2e8f0]"></div>
+        <div id="info-enemy-stats" class="text-[7px] text-[#94a3b8] bg-[#0f0b17] border border-[#3c3052] w-full p-2 rounded"></div>
+        <button id="btn-close-enemy-info" class="px-btn px-4 py-2 bg-[#3b82f6] text-white text-[7px] mt-1">ПОНЯТНО</button>
+      </div>
+    </div>
+
+    <!-- ========== ЭКРАН КОНЦА ИГРЫ (ПОБЕДА / ПОРАЖЕНИЕ) ========== -->
+    <div id="screen-end" class="hidden absolute inset-0 bg-[#0b0812]/95 z-50 flex flex-col items-center justify-center p-5 text-center gap-3">
+      <h2 id="end-title" class="text-[16px] text-[#facc15]">ПОБЕДА!</h2>
+      <p id="end-subtitle" class="text-[8px] text-[#cbd5e1] leading-relaxed"></p>
+      <div id="end-stats" class="text-[7px] leading-loose text-[#e2e8f0] bg-[#191326] border-2 border-[#4a3b66] p-3 rounded w-full max-w-[280px]"></div>
+      <button id="btn-restart" class="px-btn px-6 py-3 bg-[#22c55e] text-white text-[10px] mt-2">
+        ЗАНОВО
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. ЗВУКОВОЙ ДВИЖОК (8-bit Web Audio API)
+      // ============================================================
+      const Sound = {
+        ctx: null,
+        muted: false,
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+          } catch (e) {}
+        },
+        tone(freq, dur, type = 'square', vol = 0.06) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + dur);
+          } catch (e) {}
+        },
+        click() { this.init(); this.tone(520, 0.06, 'square', 0.05); },
+        attack() { this.init(); this.tone(180, 0.1, 'sawtooth', 0.08); setTimeout(() => this.tone(110, 0.12, 'square', 0.06), 60); },
+        block() { this.init(); this.tone(360, 0.12, 'triangle', 0.07); },
+        heal() { this.init(); this.tone(440, 0.1, 'sine', 0.07); setTimeout(() => this.tone(660, 0.15, 'sine', 0.07), 80); },
+        hurt() { this.init(); this.tone(120, 0.15, 'sawtooth', 0.09); },
+        victory() {
+          this.init();
+          [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this.tone(f, 0.12, 'square', 0.06), i * 80));
+        }
+      };
+
+      // ============================================================
+      // 2. ПИКСЕЛЬНЫЕ SVG-СПРАЙТЫ (ГЕРОЙ, 15 ВРАГОВ, 10 БОССОВ, ИКОНКИ)
+      // ============================================================
+      const SPRITES = {
+        hero: `<svg viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="2" fill="#e2e8f0"/><rect x="4" y="3" width="8" height="4" fill="#94a3b8"/><rect x="6" y="4" width="4" height="2" fill="#0f172a"/><rect x="7" y="4" width="2" height="1" fill="#38bdf8"/><rect x="4" y="7" width="8" height="6" fill="#3b82f6"/><rect x="6" y="8" width="4" height="3" fill="#facc15"/><rect x="1" y="6" width="2" height="7" fill="#cbd5e1"/><rect x="13" y="6" width="2" height="5" fill="#94a3b8"/><rect x="5" y="13" width="2" height="2" fill="#475569"/><rect x="9" y="13" width="2" height="2" fill="#475569"/></svg>`,
+        merchant: `<svg viewBox="0 0 16 16"><rect x="4" y="2" width="8" height="3" fill="#7c2d12"/><rect x="5" y="5" width="6" height="4" fill="#fde68a"/><rect x="6" y="6" width="1" height="1" fill="#000"/><rect x="9" y="6" width="1" height="1" fill="#000"/><rect x="3" y="9" width="10" height="6" fill="#b45309"/><rect x="6" y="10" width="4" height="3" fill="#facc15"/><rect x="1" y="8" width="3" height="5" fill="#78350f"/></svg>`,
+        obelisk: `<svg viewBox="0 0 16 20"><rect x="6" y="1" width="4" height="2" fill="#c084fc"/><rect x="4" y="3" width="8" height="13" fill="#334155"/><rect x="5" y="4" width="6" height="11" fill="#475569"/><rect x="7" y="5" width="2" height="3" fill="#c084fc"/><rect x="6" y="9" width="4" height="2" fill="#38bdf8"/><rect x="7" y="12" width="2" height="2" fill="#c084fc"/><rect x="2" y="16" width="12" height="3" fill="#1e293b"/></svg>`,
+
+        // --- 15 ОБЫЧНЫХ ВРАГОВ ---
+        slime: `<svg viewBox="0 0 16 16"><rect x="4" y="6" width="8" height="2" fill="#4ade80"/><rect x="2" y="8" width="12" height="5" fill="#22c55e"/><rect x="3" y="13" width="10" height="1" fill="#15803d"/><rect x="5" y="9" width="2" height="2" fill="#052e16"/><rect x="9" y="9" width="2" height="2" fill="#052e16"/><rect x="4" y="7" width="2" height="1" fill="#bbf7d0"/></svg>`,
+        goblin: `<svg viewBox="0 0 16 16"><rect x="3" y="4" width="2" height="2" fill="#4ade80"/><rect x="11" y="4" width="2" height="2" fill="#4ade80"/><rect x="5" y="3" width="6" height="5" fill="#22c55e"/><rect x="6" y="5" width="1" height="1" fill="#ef4444"/><rect x="9" y="5" width="1" height="1" fill="#ef4444"/><rect x="5" y="8" width="6" height="5" fill="#78350f"/><rect x="2" y="7" width="2" height="5" fill="#cbd5e1"/><rect x="5" y="13" width="2" height="2" fill="#22c55e"/><rect x="9" y="13" width="2" height="2" fill="#22c55e"/></svg>`,
+        goblinShaman: `<svg viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="3" fill="#7e22ce"/><rect x="5" y="4" width="6" height="4" fill="#22c55e"/><rect x="6" y="5" width="1" height="1" fill="#facc15"/><rect x="9" y="5" width="1" height="1" fill="#facc15"/><rect x="4" y="8" width="8" height="6" fill="#581c87"/><rect x="1" y="3" width="1" height="10" fill="#78350f"/><rect x="0" y="1" width="3" height="3" fill="#38bdf8"/></svg>`,
+        goblinBerserk: `<svg viewBox="0 0 16 16"><rect x="4" y="3" width="8" height="5" fill="#16a34a"/><rect x="5" y="4" width="2" height="2" fill="#ef4444"/><rect x="9" y="4" width="2" height="2" fill="#ef4444"/><rect x="4" y="8" width="8" height="5" fill="#991b1b"/><rect x="1" y="4" width="2" height="7" fill="#e2e8f0"/><rect x="13" y="4" width="2" height="7" fill="#e2e8f0"/></svg>`,
+        skeletonArcher: `<svg viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="4" fill="#e2e8f0"/><rect x="6" y="4" width="1" height="1" fill="#0f172a"/><rect x="9" y="4" width="1" height="1" fill="#0f172a"/><rect x="6" y="7" width="4" height="5" fill="#cbd5e1"/><rect x="1" y="3" width="1" height="9" fill="#92400e"/><rect x="2" y="4" width="2" height="1" fill="#92400e"/><rect x="2" y="10" width="2" height="1" fill="#92400e"/><rect x="12" y="7" width="3" height="1" fill="#facc15"/></svg>`,
+        skeletonWarrior: `<svg viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="4" fill="#f1f5f9"/><rect x="6" y="4" width="1" height="1" fill="#0f172a"/><rect x="9" y="4" width="1" height="1" fill="#0f172a"/><rect x="6" y="7" width="4" height="5" fill="#cbd5e1"/><rect x="1" y="4" width="2" height="7" fill="#94a3b8"/><rect x="12" y="6" width="3" height="5" fill="#78350f"/></svg>`,
+        bat: `<svg viewBox="0 0 16 16"><rect x="1" y="5" width="4" height="4" fill="#6b21a8"/><rect x="11" y="5" width="4" height="4" fill="#6b21a8"/><rect x="5" y="5" width="6" height="5" fill="#3b0764"/><rect x="6" y="6" width="1" height="1" fill="#ef4444"/><rect x="9" y="6" width="1" height="1" fill="#ef4444"/><rect x="6" y="8" width="1" height="1" fill="#fff"/><rect x="9" y="8" width="1" height="1" fill="#fff"/></svg>`,
+        spider: `<svg viewBox="0 0 16 16"><rect x="5" y="6" width="6" height="5" fill="#1e1b4b"/><rect x="6" y="7" width="1" height="1" fill="#4ade80"/><rect x="9" y="7" width="1" height="1" fill="#4ade80"/><rect x="1" y="5" width="4" height="1" fill="#475569"/><rect x="11" y="5" width="4" height="1" fill="#475569"/><rect x="1" y="8" width="4" height="1" fill="#475569"/><rect x="11" y="8" width="4" height="1" fill="#475569"/><rect x="2" y="11" width="3" height="1" fill="#475569"/><rect x="11" y="11" width="3" height="1" fill="#475569"/></svg>`,
+        ghost: `<svg viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="2" fill="#bae6fd"/><rect x="4" y="4" width="8" height="8" fill="#7dd3fc"/><rect x="4" y="12" width="2" height="2" fill="#7dd3fc"/><rect x="7" y="12" width="2" height="2" fill="#7dd3fc"/><rect x="10" y="12" width="2" height="2" fill="#7dd3fc"/><rect x="5" y="6" width="2" height="2" fill="#0c4a6e"/><rect x="9" y="6" width="2" height="2" fill="#0c4a6e"/></svg>`,
+        darkKnight: `<svg viewBox="0 0 16 16"><rect x="4" y="2" width="8" height="5" fill="#1e293b"/><rect x="5" y="4" width="6" height="1" fill="#ef4444"/><rect x="3" y="7" width="10" height="6" fill="#334155"/><rect x="6" y="8" width="4" height="3" fill="#c084fc"/><rect x="1" y="3" width="2" height="8" fill="#94a3b8"/><rect x="13" y="6" width="2" height="6" fill="#581c87"/></svg>`,
+        plagueRat: `<svg viewBox="0 0 16 16"><rect x="3" y="7" width="8" height="5" fill="#57534e"/><rect x="4" y="5" width="2" height="2" fill="#a8a29e"/><rect x="8" y="5" width="2" height="2" fill="#a8a29e"/><rect x="5" y="8" width="1" height="1" fill="#84cc16"/><rect x="11" y="10" width="4" height="1" fill="#f472b6"/></svg>`,
+        cultist: `<svg viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="4" fill="#991b1b"/><rect x="4" y="5" width="8" height="9" fill="#7f1d1d"/><rect x="6" y="4" width="4" height="2" fill="#000"/><rect x="6" y="4" width="1" height="1" fill="#facc15"/><rect x="9" y="4" width="1" height="1" fill="#facc15"/><rect x="1" y="5" width="2" height="6" fill="#facc15"/></svg>`,
+        iceElemental: `<svg viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="4" fill="#38bdf8"/><rect x="3" y="6" width="10" height="6" fill="#0284c7"/><rect x="6" y="4" width="1" height="1" fill="#e0f2fe"/><rect x="9" y="4" width="1" height="1" fill="#e0f2fe"/><rect x="5" y="12" width="6" height="2" fill="#bae6fd"/></svg>`,
+        gargoyle: `<svg viewBox="0 0 16 16"><rect x="1" y="3" width="4" height="6" fill="#64748b"/><rect x="11" y="3" width="4" height="6" fill="#64748b"/><rect x="5" y="4" width="6" height="8" fill="#475569"/><rect x="6" y="5" width="1" height="1" fill="#facc15"/><rect x="9" y="5" width="1" height="1" fill="#facc15"/><rect x="5" y="12" width="6" height="2" fill="#334155"/></svg>`,
+        zombieBerserk: `<svg viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="5" fill="#65a30d"/><rect x="6" y="4" width="1" height="1" fill="#ef4444"/><rect x="9" y="4" width="1" height="1" fill="#ef4444"/><rect x="4" y="7" width="8" height="6" fill="#4d7c0f"/><rect x="1" y="5" width="2" height="6" fill="#cbd5e1"/><rect x="13" y="5" width="2" height="6" fill="#cbd5e1"/></svg>`,
+
+        // --- 10 УНИКАЛЬНЫХ БОССОВ ---
+        bossLich: `<svg viewBox="0 0 16 16"><rect x="5" y="0" width="6" height="2" fill="#facc15"/><rect x="4" y="2" width="8" height="1" fill="#c084fc"/><rect x="5" y="3" width="6" height="4" fill="#e2e8f0"/><rect x="6" y="4" width="1" height="2" fill="#38bdf8"/><rect x="9" y="4" width="1" height="2" fill="#38bdf8"/><rect x="3" y="7" width="10" height="8" fill="#581c87"/><rect x="6" y="8" width="4" height="4" fill="#facc15"/><rect x="1" y="3" width="1" height="11" fill="#78350f"/><rect x="0" y="1" width="3" height="3" fill="#38bdf8"/></svg>`,
+        bossGoblinKing: `<svg viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="2" fill="#facc15"/><rect x="3" y="3" width="10" height="5" fill="#16a34a"/><rect x="5" y="5" width="2" height="1" fill="#ef4444"/><rect x="9" y="5" width="2" height="1" fill="#ef4444"/><rect x="2" y="8" width="12" height="7" fill="#b91c1c"/><rect x="6" y="9" width="4" height="3" fill="#facc15"/><rect x="0" y="4" width="2" height="8" fill="#e2e8f0"/></svg>`,
+        bossSpiderQueen: `<svg viewBox="0 0 16 16"><rect x="4" y="2" width="8" height="3" fill="#7e22ce"/><rect x="3" y="5" width="10" height="6" fill="#3b0764"/><rect x="5" y="6" width="1" height="1" fill="#ef4444"/><rect x="7" y="6" width="2" height="1" fill="#ef4444"/><rect x="10" y="6" width="1" height="1" fill="#ef4444"/><rect x="0" y="4" width="3" height="1" fill="#a855f7"/><rect x="13" y="4" width="3" height="1" fill="#a855f7"/><rect x="0" y="8" width="3" height="1" fill="#a855f7"/><rect x="13" y="8" width="3" height="1" fill="#a855f7"/><rect x="1" y="12" width="3" height="1" fill="#a855f7"/><rect x="12" y="12" width="3" height="1" fill="#a855f7"/></svg>`,
+        bossGhostKnight: `<svg viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="5" fill="#0ea5e9"/><rect x="5" y="3" width="6" height="1" fill="#e0f2fe"/><rect x="3" y="6" width="10" height="7" fill="#0369a1"/><rect x="6" y="7" width="4" height="4" fill="#bae6fd"/><rect x="1" y="2" width="2" height="10" fill="#7dd3fc"/><rect x="13" y="5" width="2" height="6" fill="#38bdf8"/></svg>`,
+        bossAshGolem: `<svg viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="5" fill="#57534e"/><rect x="5" y="3" width="2" height="1" fill="#f97316"/><rect x="9" y="3" width="2" height="1" fill="#f97316"/><rect x="2" y="6" width="12" height="7" fill="#44403c"/><rect x="6" y="8" width="4" height="3" fill="#ea580c"/><rect x="3" y="13" width="4" height="2" fill="#292524"/><rect x="9" y="13" width="4" height="2" fill="#292524"/></svg>`,
+        bossBloodCount: `<svg viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="2" fill="#0f172a"/><rect x="5" y="3" width="6" height="4" fill="#f1f5f9"/><rect x="6" y="4" width="1" height="1" fill="#dc2626"/><rect x="9" y="4" width="1" height="1" fill="#dc2626"/><rect x="2" y="7" width="12" height="8" fill="#7f1d1d"/><rect x="5" y="7" width="6" height="8" fill="#0f172a"/><rect x="7" y="8" width="2" height="2" fill="#dc2626"/></svg>`,
+        bossHydra: `<svg viewBox="0 0 16 16"><rect x="1" y="2" width="4" height="4" fill="#16a34a"/><rect x="6" y="1" width="4" height="4" fill="#22c55e"/><rect x="11" y="2" width="4" height="4" fill="#16a34a"/><rect x="2" y="3" width="1" height="1" fill="#facc15"/><rect x="7" y="2" width="2" height="1" fill="#facc15"/><rect x="12" y="3" width="1" height="1" fill="#facc15"/><rect x="3" y="6" width="10" height="8" fill="#14532d"/><rect x="5" y="8" width="6" height="4" fill="#4ade80"/></svg>`,
+        bossRuinKeeper: `<svg viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="4" fill="#d97706"/><rect x="3" y="5" width="10" height="8" fill="#78350f"/><rect x="6" y="6" width="4" height="4" fill="#38bdf8"/><rect x="1" y="4" width="2" height="8" fill="#facc15"/><rect x="13" y="4" width="2" height="8" fill="#facc15"/></svg>`,
+        bossVoidLord: `<svg viewBox="0 0 16 16"><rect x="3" y="1" width="10" height="3" fill="#c084fc"/><rect x="4" y="4" width="8" height="4" fill="#0f071f"/><rect x="5" y="5" width="2" height="1" fill="#f43f5e"/><rect x="9" y="5" width="2" height="1" fill="#f43f5e"/><rect x="2" y="8" width="12" height="7" fill="#3b0764"/><rect x="6" y="9" width="4" height="4" fill="#c084fc"/></svg>`,
+        bossDeathDragon: `<svg viewBox="0 0 16 16"><rect x="0" y="2" width="4" height="7" fill="#7f1d1d"/><rect x="12" y="2" width="4" height="7" fill="#7f1d1d"/><rect x="4" y="1" width="8" height="5" fill="#1e293b"/><rect x="5" y="3" width="2" height="1" fill="#f97316"/><rect x="9" y="3" width="2" height="1" fill="#f97316"/><rect x="3" y="6" width="10" height="7" fill="#991b1b"/><rect x="6" y="8" width="4" height="4" fill="#facc15"/><rect x="4" y="13" width="3" height="2" fill="#0f172a"/><rect x="9" y="13" width="3" height="2" fill="#0f172a"/></svg>`,
+
+        // --- ИКОНКИ ---
+        iconSword: `<svg viewBox="0 0 12 12"><rect x="8" y="1" width="2" height="2" fill="#f1f5f9"/><rect x="6" y="3" width="2" height="2" fill="#cbd5e1"/><rect x="4" y="5" width="2" height="2" fill="#cbd5e1"/><rect x="2" y="5" width="4" height="2" fill="#facc15"/><rect x="2" y="7" width="2" height="2" fill="#78350f"/><rect x="1" y="9" width="2" height="2" fill="#facc15"/></svg>`,
+        iconShield: `<svg viewBox="0 0 12 12"><rect x="2" y="1" width="8" height="7" fill="#3b82f6"/><rect x="3" y="2" width="6" height="5" fill="#60a5fa"/><rect x="3" y="8" width="6" height="2" fill="#3b82f6"/><rect x="5" y="10" width="2" height="1" fill="#1d4ed8"/></svg>`,
+        iconPotion: `<svg viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="2" fill="#facc15"/><rect x="3" y="4" width="6" height="6" fill="#22c55e"/><rect x="4" y="5" width="2" height="2" fill="#bbf7d0"/></svg>`,
+        iconFire: `<svg viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="3" fill="#facc15"/><rect x="3" y="4" width="6" height="6" fill="#ef4444"/><rect x="4" y="6" width="4" height="3" fill="#f97316"/></svg>`,
+        iconIce: `<svg viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="10" fill="#38bdf8"/><rect x="1" y="5" width="10" height="2" fill="#38bdf8"/><rect x="3" y="3" width="6" height="6" fill="#bae6fd"/></svg>`,
+        iconDark: `<svg viewBox="0 0 12 12"><rect x="3" y="2" width="6" height="8" fill="#c084fc"/><rect x="4" y="3" width="4" height="6" fill="#581c87"/><rect x="5" y="5" width="2" height="2" fill="#facc15"/></svg>`,
+        iconRelic: `<svg viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="10" fill="#facc15"/><rect x="2" y="3" width="8" height="6" fill="#eab308"/><rect x="5" y="5" width="2" height="2" fill="#fff"/></svg>`
+      };
+
+      // ============================================================
+      // 3. БАЗЫ ДАННЫХ: КАРТЫ, 28 АРТЕФАКТОВ, 15 ВРАГОВ, 10 БОССОВ
+      // ============================================================
+      const RARITY_INFO = {
+        common: { name: 'БЕЛЫЙ', color: '#e2e8f0' },
+        uncommon: { name: 'ЗЕЛЁНЫЙ', color: '#4ade80' },
+        rare: { name: 'СИНИЙ', color: '#60a5fa' },
+        legend: { name: 'ЗОЛОТОЙ', color: '#facc15' },
+        epic: { name: 'ФИОЛЕТОВЫЙ', color: '#c084fc' }
+      };
+
+      const CARDS_DB = [
+        { id: 'strike', name: 'УДАР', cost: 1, type: 'attack', val: 6, icon: 'iconSword', rarity: 'common', desc: 'УРОН 6' },
+        { id: 'defend', name: 'ЩИТ', cost: 1, type: 'block', val: 5, icon: 'iconShield', rarity: 'common', desc: '+5 ЩИТ' },
+        { id: 'heavy', name: 'ТЯЖ. УДАР', cost: 2, type: 'attack', val: 14, icon: 'iconSword', rarity: 'uncommon', desc: 'УРОН 14' },
+        { id: 'iron_wall', name: 'БАСТИОН', cost: 2, type: 'block', val: 13, icon: 'iconShield', rarity: 'uncommon', desc: '+13 ЩИТ' },
+        { id: 'firebolt', name: 'ОГН. ШАР', cost: 1, type: 'attack', val: 9, icon: 'iconFire', rarity: 'uncommon', desc: 'УРОН 9' },
+        { id: 'heal_pot', name: 'ЗЕЛЬЕ', cost: 1, type: 'heal', val: 8, icon: 'iconPotion', rarity: 'rare', desc: '+8 ОЗ' },
+        { id: 'frost', name: 'ЛЕД. ЩИТ', cost: 1, type: 'hybrid', val: 6, blockVal: 5, icon: 'iconIce', rarity: 'rare', desc: '6 УР. +5 ЩИТ' },
+        { id: 'void_slash', name: 'РАЗРЕЗ ТЬМЫ', cost: 2, type: 'attack', val: 20, icon: 'iconDark', rarity: 'legend', desc: 'УРОН 20' },
+        { id: 'holy_aegis', name: 'ЭГИДА', cost: 2, type: 'hybrid', val: 10, blockVal: 12, icon: 'iconRelic', rarity: 'legend', desc: '10 УР. +12 ЩИТ' },
+        { id: 'meteor', name: 'МЕТЕОР', cost: 3, type: 'attack', val: 34, icon: 'iconFire', rarity: 'epic', desc: 'УРОН 34' }
+      ];
+
+      // 28 артефактов across 4 slots & 5 rarity tiers
+      const ARTIFACTS_DB = [
+        // БЕЛЫЙ (common)
+        { id: 'a1', name: 'РЖАВ. КЛИНОК', slot: 'weapon', icon: 'iconSword', rarity: 'common', dmg: 1, desc: '+1 УРОН' },
+        { id: 'a2', name: 'КОЖ. КУРТКА', slot: 'armor', icon: 'iconShield', rarity: 'common', block: 2, desc: '+2 ЩИТ/ХОД' },
+        { id: 'a3', name: 'МЕДН. КОЛЬЦО', slot: 'ring', icon: 'iconPotion', rarity: 'common', hp: 6, desc: '+6 ОЗ' },
+        { id: 'a4', name: 'КОСТ. ТАЛИСМАН', slot: 'amulet', icon: 'iconRelic', rarity: 'common', dmg: 1, desc: '+1 УРОН' },
+        { id: 'a5', name: 'СТАР. КИНЖАЛ', slot: 'weapon', icon: 'iconSword', rarity: 'common', dmg: 2, desc: '+2 УРОН' },
+        // ЗЕЛЁНЫЙ (uncommon)
+        { id: 'a6', name: 'СТАЛЬН. МЕЧ', slot: 'weapon', icon: 'iconSword', rarity: 'uncommon', dmg: 3, desc: '+3 УРОН' },
+        { id: 'a7', name: 'КОЛЬЧУГА', slot: 'armor', icon: 'iconShield', rarity: 'uncommon', block: 4, desc: '+4 ЩИТ/ХОД' },
+        { id: 'a8', name: 'ИЗУМР. КОЛЬЦО', slot: 'ring', icon: 'iconPotion', rarity: 'uncommon', hp: 12, desc: '+12 ОЗ' },
+        { id: 'a9', name: 'АМУЛЕТ ЛЕСА', slot: 'amulet', icon: 'iconRelic', rarity: 'uncommon', hp: 8, block: 2, desc: '+8 ОЗ,+2 ЩИТ' },
+        { id: 'a10', name: 'СЕКИРА ОРКА', slot: 'weapon', icon: 'iconSword', rarity: 'uncommon', dmg: 4, desc: '+4 УРОН' },
+        { id: 'a11', name: 'ПЛАЩ ТЕНИ', slot: 'armor', icon: 'iconDark', rarity: 'uncommon', block: 3, dmg: 1, desc: '+3 ЩИТ,+1 УР.' },
+        // СИНИЙ (rare)
+        { id: 'a12', name: 'КЛИНОК ТЬМЫ', slot: 'weapon', icon: 'iconDark', rarity: 'rare', dmg: 5, desc: '+5 УРОН' },
+        { id: 'a13', name: 'СТАЛЬН. ЛАТЫ', slot: 'armor', icon: 'iconShield', rarity: 'rare', block: 6, desc: '+6 ЩИТ/ХОД' },
+        { id: 'a14', name: 'КОЛЬЦО ЖИЗНИ', slot: 'ring', icon: 'iconPotion', rarity: 'rare', hp: 18, desc: '+18 ОЗ' },
+        { id: 'a15', name: 'АМУЛЕТ ЛЬДА', slot: 'amulet', icon: 'iconIce', rarity: 'rare', block: 4, dmg: 3, desc: '+4 ЩИТ,+3 УР.' },
+        { id: 'a16', name: 'САБЛЯ БУРИ', slot: 'weapon', icon: 'iconIce', rarity: 'rare', dmg: 6, desc: '+6 УРОН' },
+        { id: 'a17', name: 'ПАНЦИРЬ ГОЛ.', slot: 'armor', icon: 'iconShield', rarity: 'rare', block: 7, hp: 10, desc: '+7 ЩИТ,+10 ОЗ' },
+        // ЗОЛОТОЙ (legend)
+        { id: 'a18', name: 'МЕЧ РАССВЕТА', slot: 'weapon', icon: 'iconFire', rarity: 'legend', dmg: 8, desc: '+8 УРОН' },
+        { id: 'a19', name: 'ЛАТЫ ДРАКОНА', slot: 'armor', icon: 'iconShield', rarity: 'legend', block: 10, hp: 16, desc: '+10 ЩИТ,+16 ОЗ' },
+        { id: 'a20', name: 'ПЕЧАТЬ КОРОЛЯ', slot: 'ring', icon: 'iconRelic', rarity: 'legend', hp: 24, dmg: 4, desc: '+24 ОЗ,+4 УР.' },
+        { id: 'a21', name: 'АМУЛЕТ СОЛНЦА', slot: 'amulet', icon: 'iconFire', rarity: 'legend', energy: 1, desc: '+1 ЭНЕРГИЯ' },
+        { id: 'a22', name: 'КОПЬЁ НЕБЕС', slot: 'weapon', icon: 'iconRelic', rarity: 'legend', dmg: 9, block: 2, desc: '+9 УР.,+2 ЩИТ' },
+        { id: 'a23', name: 'КОЛЬЦО ВЛАСТИ', slot: 'ring', icon: 'iconFire', rarity: 'legend', dmg: 6, hp: 20, desc: '+6 УР.,+20 ОЗ' },
+        // ФИОЛЕТОВЫЙ (epic)
+        { id: 'a24', name: 'КЛИНОК БЕЗДНЫ', slot: 'weapon', icon: 'iconDark', rarity: 'epic', dmg: 12, desc: '+12 УРОН' },
+        { id: 'a25', name: 'ПЛАЩ ЛИЧА', slot: 'armor', icon: 'iconDark', rarity: 'epic', block: 13, hp: 22, desc: '+13 ЩИТ,+22 ОЗ' },
+        { id: 'a26', name: 'КОЛЬЦО БЕЗДНЫ', slot: 'ring', icon: 'iconDark', rarity: 'epic', dmg: 8, hp: 30, desc: '+8 УР.,+30 ОЗ' },
+        { id: 'a27', name: 'СЕРДЦЕ ЭФИРА', slot: 'amulet', icon: 'iconRelic', rarity: 'epic', energy: 1, dmg: 6, desc: '+1 ЭН.,+6 УР.' },
+        { id: 'a28', name: 'АМУЛЕТ ВЕЧН.', slot: 'amulet', icon: 'iconIce', rarity: 'epic', block: 8, hp: 25, dmg: 5, desc: '+8 Щ,+25 ОЗ,+5 У' }
+      ];
+
+      // 15 обычных врагов
+      const REGULAR_ENEMIES = [
+        { name: 'СЛИЗЬ', desc: 'Желейное существо из сырых ярусов.', hp: 24, xp: 16, gold: 15, sprite: 'slime', moves: [{ t: 'atk', v: 5 }, { t: 'blk', v: 4 }] },
+        { name: 'ЧУМНАЯ КРЫСА', desc: 'Разносит заразу в темноте.', hp: 26, xp: 17, gold: 16, sprite: 'plagueRat', moves: [{ t: 'atk', v: 6 }, { t: 'atk', v: 5 }] },
+        { name: 'ЛЕТУЧАЯ МЫШЬ', desc: 'Быстрый ночной хищник.', hp: 28, xp: 18, gold: 17, sprite: 'bat', moves: [{ t: 'atk', v: 6 }, { t: 'atk', v: 7 }] },
+        { name: 'ГОБЛИН-ВОИН', desc: 'Ловкий мародёр с кинжалом.', hp: 32, xp: 20, gold: 18, sprite: 'goblin', moves: [{ t: 'atk', v: 6 }, { t: 'blk', v: 4 }, { t: 'atk', v: 8 }] },
+        { name: 'ПАУК-ЯДОЗУБ', desc: 'Атакует ядом из паутины.', hp: 34, xp: 21, gold: 19, sprite: 'spider', moves: [{ t: 'atk', v: 7 }, { t: 'blk', v: 5 }] },
+        { name: 'ГОБЛИН-ШАМАН', desc: 'Лечится и ставит магический щит.', hp: 36, xp: 22, gold: 20, sprite: 'goblinShaman', moves: [{ t: 'blk', v: 6 }, { t: 'heal', v: 6 }, { t: 'atk', v: 8 }] },
+        { name: 'КУЛЬТИСТ', desc: 'Фанатик тёмного культа.', hp: 38, xp: 23, gold: 22, sprite: 'cultist', moves: [{ t: 'atk', v: 8 }, { t: 'heal', v: 5 }] },
+        { name: 'СКЕЛЕТ-ВОИН', desc: 'Костяной страж со старым мечом.', hp: 40, xp: 24, gold: 22, sprite: 'skeletonWarrior', moves: [{ t: 'blk', v: 6 }, { t: 'atk', v: 9 }] },
+        { name: 'СКЕЛЕТ-ЛУЧНИК', desc: 'Мёртвый стрелок из гарнизона.', hp: 38, xp: 24, gold: 23, sprite: 'skeletonArcher', moves: [{ t: 'atk', v: 9 }, { t: 'atk', v: 10 }] },
+        { name: 'ПРИЗРАК', desc: 'Бесплотный дух древнего склепа.', hp: 42, xp: 26, gold: 25, sprite: 'ghost', moves: [{ t: 'atk', v: 9 }, { t: 'blk', v: 6 }] },
+        { name: 'ЗОМБИ-БЕРСЕРК', desc: 'Не чувствует боли и бьёт яростно.', hp: 46, xp: 27, gold: 26, sprite: 'zombieBerserk', moves: [{ t: 'atk', v: 10 }, { t: 'atk', v: 12 }] },
+        { name: 'ГОБЛИН-БЕРСЕРК', desc: 'Обезумевший воин с двумя тесаками.', hp: 48, xp: 28, gold: 28, sprite: 'goblinBerserk', moves: [{ t: 'atk', v: 11 }, { t: 'atk', v: 12 }] },
+        { name: 'ЛЕДЯНОЙ ЭЛЕМЕНТАЛЬ', desc: 'Живая глыба проклятого льда.', hp: 50, xp: 30, gold: 28, sprite: 'iceElemental', moves: [{ t: 'blk', v: 8 }, { t: 'atk', v: 10 }] },
+        { name: 'КАМЕННАЯ ГОРГУЛЬЯ', desc: 'Тяжёлая броня и острые когти.', hp: 54, xp: 32, gold: 30, sprite: 'gargoyle', moves: [{ t: 'blk', v: 10 }, { t: 'atk', v: 11 }] },
+        { name: 'ТЁМНЫЙ РЫЦАРЬ', desc: 'Падший паладин в чёрных латах.', hp: 58, xp: 35, gold: 34, sprite: 'darkKnight', moves: [{ t: 'blk', v: 8 }, { t: 'atk', v: 13 }] }
+      ];
+
+      // 10 уникальных боссов (по одному на каждый этаж)
+      const FLOOR_BOSSES = [
+        { name: 'ДРЕВНИЙ ЛИЧ', desc: 'Босс 1 этажа. Повелитель нежити и холода.', hp: 85, xp: 60, gold: 60, sprite: 'bossLich', moves: [{ t: 'atk', v: 11 }, { t: 'blk', v: 8 }, { t: 'atk', v: 14 }] },
+        { name: 'КОРОЛЬ ГОБЛИНОВ', desc: 'Босс 2 этажа. Вожак всех гоблинских кланов.', hp: 105, xp: 75, gold: 75, sprite: 'bossGoblinKing', moves: [{ t: 'atk', v: 12 }, { t: 'blk', v: 9 }, { t: 'atk', v: 15 }] },
+        { name: 'ПАУЧЬЯ МАТЬ', desc: 'Босс 3 этажа. Плетёт смертоносную паутину.', hp: 125, xp: 90, gold: 85, sprite: 'bossSpiderQueen', moves: [{ t: 'atk', v: 14 }, { t: 'heal', v: 12 }, { t: 'atk', v: 16 }] },
+        { name: 'ПРИЗРАЧНЫЙ РЫЦАРЬ', desc: 'Босс 4 этажа. Страж проклятого склепа.', hp: 145, xp: 105, gold: 95, sprite: 'bossGhostKnight', moves: [{ t: 'blk', v: 14 }, { t: 'atk', v: 15 }, { t: 'atk', v: 18 }] },
+        { name: 'ПЕПЕЛЬНЫЙ ГОЛЕМ', desc: 'Босс 5 этажа. Колосс из камня и лавы.', hp: 170, xp: 120, gold: 110, sprite: 'bossAshGolem', moves: [{ t: 'blk', v: 16 }, { t: 'atk', v: 17 }, { t: 'atk', v: 20 }] },
+        { name: 'КРОВАВЫЙ ГРАФ', desc: 'Босс 6 этажа. Вампир, пьющий жизненные силы.', hp: 195, xp: 140, gold: 125, sprite: 'bossBloodCount', moves: [{ t: 'atk', v: 18 }, { t: 'heal', v: 16 }, { t: 'atk', v: 21 }] },
+        { name: 'БОЛОТНЫЙ ГИДРА-ЗМЕЙ', desc: 'Босс 7 этажа. Трёхглавый ужас топей.', hp: 225, xp: 160, gold: 140, sprite: 'bossHydra', moves: [{ t: 'atk', v: 19 }, { t: 'blk', v: 14 }, { t: 'atk', v: 23 }] },
+        { name: 'ХРАНИТЕЛЬ РУИН', desc: 'Босс 8 этажа. Древний автоматонный страж.', hp: 255, xp: 180, gold: 155, sprite: 'bossRuinKeeper', moves: [{ t: 'blk', v: 20 }, { t: 'atk', v: 21 }, { t: 'atk', v: 25 }] },
+        { name: 'ПОВЕЛИТЕЛЬ БЕЗДНЫ', desc: 'Босс 9 этажа. Демон из разлома миров.', hp: 290, xp: 210, gold: 180, sprite: 'bossVoidLord', moves: [{ t: 'atk', v: 23 }, { t: 'blk', v: 18 }, { t: 'atk', v: 28 }] },
+        { name: 'ДРЕВНИЙ ДРАКОН СМЕРТИ', desc: 'Финальный босс 10 этажа! Владыка пепла и тьмы.', hp: 340, xp: 300, gold: 250, sprite: 'bossDeathDragon', moves: [{ t: 'atk', v: 26 }, { t: 'blk', v: 22 }, { t: 'atk', v: 32 }] }
+      ];
+
+      // Обелиски: 5 этажей (2, 4, 5, 7, 8). Торговец: 3 этажа (3, 6, 9) — после 5-го боя!
+      const MERCHANT_FLOORS = [3, 6, 9];
+      const OBELISK_FLOORS = [2, 4, 5, 7, 8];
+
+      const OBELISK_BUFFS = [
+        { id: 'hp', name: 'КРОВЬ ТИТАНА', desc: '+20 макс. ОЗ и исцеление на 20', apply: (s) => { s.baseMaxHp += 20; recalcStats(); s.hp = Math.min(s.maxHp, s.hp + 20); } },
+        { id: 'dmg', name: 'ЯРОСТЬ БОЯ', desc: '+2 к силе атаки всех карт', apply: (s) => { s.obeliskDmg += 2; recalcStats(); } },
+        { id: 'blk', name: 'КАМЕННАЯ КОЖА', desc: '+3 к щиту в начале каждого хода', apply: (s) => { s.obeliskBlock += 3; recalcStats(); } },
+        { id: 'eng', name: 'ОКО БУРИ', desc: '+1 макс. энергия на боссах этажей', apply: (s) => { s.bossEnergyBonus += 1; } },
+        { id: 'gold', name: 'АЛЧНОСТЬ', desc: '+25% к золоту за победу над врагами', apply: (s) => { s.goldMult += 0.25; } }
+      ];
+
+      // ============================================================
+      // 4. СОСТОЯНИЕ ИГРЫ
+      // ============================================================
+      const state = {
+        floor: 1,
+        waveIdx: 0, // 0..10 (10 = босс)
+        waves: [],
+        hp: 60,
+        baseMaxHp: 60,
+        maxHp: 60,
+        block: 0,
+        energy: 3,
+        maxEnergy: 3,
+        baseEnergy: 3,
+        level: 1,
+        xp: 0,
+        xpToNext: 50,
+        levelDmgBonus: 0,
+        obeliskDmg: 0,
+        obeliskBlock: 0,
+        bossEnergyBonus: 0,
+        goldMult: 1,
+        obeliskBuffs: [],
+        gold: 0,
+        totalDmg: 0,
+        dmgBonus: 0,
+        startBlockBonus: 0,
+        equipped: { weapon: null, armor: null, ring: null, amulet: null },
+        inventory: [],
+        masterDeck: [],
+        drawPile: [],
+        hand: [],
+        discardPile: [],
+        enemy: null,
+        enemyMoveIdx: 0,
+        isPlayerTurn: true,
+        eventTriggeredThisFloor: false
+      };
+
+      const el = (id) => document.getElementById(id);
+
+      function shuffle(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      function logMsg(txt) {
+        const l = el('battle-log');
+        if (l) l.textContent = txt;
+      }
+
+      function generateFloorWaves(floorNum) {
+        const scale = 1 + (floorNum - 1) * 0.22;
+        const pool = shuffle(REGULAR_ENEMIES);
+        const list = [];
+        for (let i = 0; i < 10; i++) {
+          const tpl = pool[i % pool.length];
+          list.push({
+            ...tpl,
+            hp: Math.round(tpl.hp * scale),
+            xp: Math.round(tpl.xp * (1 + (floorNum - 1) * 0.14)),
+            gold: Math.round(tpl.gold * (1 + (floorNum - 1) * 0.14)),
+            moves: tpl.moves.map(m => ({ ...m, v: Math.max(1, Math.round(m.v * (1 + (floorNum - 1) * 0.15))) })),
+            isBoss: false
+          });
+        }
+        const boss = FLOOR_BOSSES[floorNum - 1];
+        list.push({
+          ...boss,
+          moves: boss.moves.map(m => ({ ...m })),
+          isBoss: true
+        });
+        return list;
+      }
+
+      function recalcStats() {
+        let hpB = 0, dmgB = state.levelDmgBonus + state.obeliskDmg, blkB = state.obeliskBlock, engB = 0;
+        Object.values(state.equipped).forEach(item => {
+          if (!item) return;
+          if (item.hp) hpB += item.hp;
+          if (item.dmg) dmgB += item.dmg;
+          if (item.block) blkB += item.block;
+          if (item.energy) engB += item.energy;
+        });
+        const oldMax = state.maxHp;
+        state.maxHp = state.baseMaxHp + hpB;
+        if (state.maxHp > oldMax) state.hp += (state.maxHp - oldMax);
+        if (state.hp > state.maxHp) state.hp = state.maxHp;
+        state.dmgBonus = dmgB;
+        state.startBlockBonus = blkB;
+        const bossBonus = (state.enemy && state.enemy.isBoss) ? state.bossEnergyBonus : 0;
+        state.maxEnergy = state.baseEnergy + engB + bossBonus;
+      }
+
+      function buildStarterDeck() {
+        const s = CARDS_DB.find(c => c.id === 'strike');
+        const d = CARDS_DB.find(c => c.id === 'defend');
+        const h = CARDS_DB.find(c => c.id === 'heavy');
+        const f = CARDS_DB.find(c => c.id === 'firebolt');
+        return [
+          { ...s }, { ...s }, { ...s }, { ...s },
+          { ...d }, { ...d }, { ...d },
+          { ...h }, { ...f }
+        ];
+      }
+
+      function startNewGame() {
+        Sound.click();
+        state.floor = 1;
+        state.waveIdx = 0;
+        state.baseMaxHp = 60;
+        state.hp = 60;
+        state.maxHp = 60;
+        state.level = 1;
+        state.xp = 0;
+        state.xpToNext = 50;
+        state.levelDmgBonus = 0;
+        state.obeliskDmg = 0;
+        state.obeliskBlock = 0;
+        state.bossEnergyBonus = 0;
+        state.goldMult = 1;
+        state.obeliskBuffs = [];
+        state.gold = 20;
+        state.totalDmg = 0;
+        state.equipped = { weapon: null, armor: null, ring: null, amulet: null };
+        state.inventory = [];
+        state.masterDeck = buildStarterDeck();
+        state.waves = generateFloorWaves(1);
+        state.eventTriggeredThisFloor = false;
+
+        el('screen-start').classList.add('hidden');
+        el('screen-end').classList.add('hidden');
+        el('screen-reward').classList.add('hidden');
+        el('screen-merchant').classList.add('hidden');
+        el('screen-obelisk').classList.add('hidden');
+        el('screen-hero').classList.add('hidden');
+
+        recalcStats();
+        startWave(0);
+      }
+
+      function startWave(idx) {
+        state.waveIdx = idx;
+        const tpl = state.waves[idx];
+        state.enemy = {
+          name: tpl.name,
+          desc: tpl.desc,
+          hp: tpl.hp,
+          maxHp: tpl.hp,
+          block: 0,
+          xp: tpl.xp,
+          gold: tpl.gold,
+          sprite: tpl.sprite,
+          moves: tpl.moves,
+          isBoss: tpl.isBoss
+        };
+        state.enemyMoveIdx = 0;
+        recalcStats();
+        state.block = state.startBlockBonus;
+        state.drawPile = shuffle(state.masterDeck);
+        state.hand = [];
+        state.discardPile = [];
+        state.energy = state.maxEnergy;
+        state.isPlayerTurn = true;
+
+        el('hero-sprite').innerHTML = SPRITES.hero;
+        el('enemy-sprite').innerHTML = SPRITES[tpl.sprite];
+        el('enemy-name').textContent = tpl.name;
+        logMsg(`Этаж ${state.floor}, бой ${idx + 1}/11: ${tpl.name}!`);
+
+        drawCards(5);
+        updateUI();
+      }
+
+      function drawCards(count) {
+        for (let i = 0; i < count; i++) {
+          if (state.drawPile.length === 0) {
+            if (state.discardPile.length === 0) break;
+            state.drawPile = shuffle(state.discardPile);
+            state.discardPile = [];
+          }
+          const c = state.drawPile.pop();
+          if (c) state.hand.push(c);
+        }
+      }
+
+      function playCard(handIndex) {
+        if (!state.isPlayerTurn) return;
+        const card = state.hand[handIndex];
+        if (!card || state.energy < card.cost) return;
+
+        state.energy -= card.cost;
+        state.hand.splice(handIndex, 1);
+        state.discardPile.push(card);
+
+        if (card.type === 'attack' || card.type === 'hybrid') {
+          const dmg = card.val + state.dmgBonus;
+          dealDamageToEnemy(dmg);
+          Sound.attack();
+        }
+        if (card.type === 'block') {
+          state.block += card.val;
+          Sound.block();
+          logMsg(`Вы получили +${card.val} к щиту!`);
+        }
+        if (card.type === 'hybrid' && card.blockVal) {
+          state.block += card.blockVal;
+        }
+        if (card.type === 'heal') {
+          state.hp = Math.min(state.maxHp, state.hp + card.val);
+          Sound.heal();
+          logMsg(`Восстановлено +${card.val} ОЗ!`);
+        }
+
+        updateUI();
+        checkEnemyDeath();
+      }
+
+      function dealDamageToEnemy(rawDmg) {
+        let dmg = rawDmg;
+        if (state.enemy.block > 0) {
+          const absorbed = Math.min(state.enemy.block, dmg);
+          state.enemy.block -= absorbed;
+          dmg -= absorbed;
+        }
+        state.enemy.hp = Math.max(0, state.enemy.hp - dmg);
+        state.totalDmg += dmg;
+        logMsg(`Вы нанесли ${dmg} урона врагу ${state.enemy.name}!`);
+
+        const wrap = el('enemy-sprite-wrap');
+        wrap.classList.remove('hit-shake');
+        void wrap.offsetWidth;
+        wrap.classList.add('hit-shake');
+      }
+
+      function endTurn() {
+        if (!state.isPlayerTurn) return;
+        Sound.click();
+        state.isPlayerTurn = false;
+        state.discardPile.push(...state.hand);
+        state.hand = [];
+        updateUI();
+
+        setTimeout(() => {
+          if (!state.enemy || state.enemy.hp <= 0) return;
+          const move = state.enemy.moves[state.enemyMoveIdx % state.enemy.moves.length];
+          state.enemyMoveIdx++;
+
+          if (move.t === 'atk') {
+            let dmg = move.v;
+            if (state.block > 0) {
+              const absorbed = Math.min(state.block, dmg);
+              state.block -= absorbed;
+              dmg -= absorbed;
+            }
+            state.hp = Math.max(0, state.hp - dmg);
+            Sound.hurt();
+            logMsg(`${state.enemy.name} атакует! Получено ${dmg} урона.`);
+          } else if (move.t === 'blk') {
+            state.enemy.block += move.v;
+            Sound.block();
+            logMsg(`${state.enemy.name} укрепляет защиту (+${move.v} щита).`);
+          } else if (move.t === 'heal') {
+            state.enemy.hp = Math.min(state.enemy.maxHp, state.enemy.hp + move.v);
+            Sound.heal();
+            logMsg(`${state.enemy.name} лечится на +${move.v} ОЗ!`);
+          }
+
+          if (state.hp <= 0) {
+            updateUI();
+            showEndScreen(false);
+            return;
+          }
+
+          state.block = state.startBlockBonus;
+          state.energy = state.maxEnergy;
+          drawCards(5);
+          state.isPlayerTurn = true;
+          updateUI();
+        }, 380);
+      }
+
+      function checkEnemyDeath() {
+        if (state.enemy.hp > 0) return;
+        Sound.victory();
+        const gainedGold = Math.round(state.enemy.gold * state.goldMult);
+        state.gold += gainedGold;
+        state.xp += state.enemy.xp;
+        let leveled = false;
+        while (state.xp >= state.xpToNext) {
+          state.xp -= state.xpToNext;
+          state.level++;
+          state.xpToNext = Math.floor(state.xpToNext * 1.35);
+          state.baseMaxHp += 6;
+          state.levelDmgBonus += 1;
+          recalcStats();
+          state.hp = Math.min(state.maxHp, state.hp + 12);
+          leveled = true;
+        }
+
+        if (state.floor === 10 && state.waveIdx === 10) {
+          showEndScreen(true);
+        } else {
+          showRewardScreen(leveled, gainedGold);
+        }
+      }
+
+      // ============================================================
+      // 5. НАГРАДЫ, ТОРГОВЕЦ (3), ОБЕЛИСК (5)
+      // ============================================================
+      function pickRandomArtifact() {
+        const r = Math.random();
+        let tier = 'common';
+        if (r > 0.90) tier = 'epic';
+        else if (r > 0.72) tier = 'legend';
+        else if (r > 0.45) tier = 'rare';
+        else if (r > 0.20) tier = 'uncommon';
+        const pool = ARTIFACTS_DB.filter(a => a.rarity === tier);
+        return pool[Math.floor(Math.random() * pool.length)] || ARTIFACTS_DB[0];
+      }
+
+      function showRewardScreen(leveled, gainedGold) {
+        el('reward-title').textContent = leveled ? 'ПОВЫШЕНИЕ УРОВНЯ!' : 'ПОБЕДА!';
+        el('reward-sub').textContent = `+${gainedGold} золота, +${state.enemy.xp} опыта. Выберите награду:`;
+        const box = el('reward-cards');
+        box.innerHTML = '';
+
+        // 2 случайные карты
+        const cardPool = shuffle(CARDS_DB).slice(0, 2);
+        cardPool.forEach(c => {
+          const ri = RARITY_INFO[c.rarity];
+          const div = document.createElement('div');
+          div.className = `game-card rarity-${c.rarity}`;
+          div.innerHTML = `
+            <div class="cost-orb">${c.cost}</div>
+            <div class="text-[5px] text-right" style="color:${ri.color}">${ri.name}</div>
+            <div class="flex items-center justify-center my-1 sprite-box w-10 h-10 mx-auto">${SPRITES[c.icon]}</div>
+            <div class="text-[6px] text-white text-center leading-tight">${c.name}</div>
+            <div class="text-[6px] text-[#ffe899] text-center">${c.desc}</div>
+          `;
+          div.addEventListener('click', () => {
+            Sound.click();
+            state.masterDeck.push({ ...c });
+            proceedAfterReward();
+          });
+          box.appendChild(div);
+        });
+
+        // 1 случайный артефакт
+        const art = pickRandomArtifact();
+        const ari = RARITY_INFO[art.rarity];
+        const adiv = document.createElement('div');
+        adiv.className = `game-card rarity-${art.rarity}`;
+        adiv.innerHTML = `
+          <div class="text-[5px] text-center" style="color:${ari.color}">${ari.name}</div>
+          <div class="flex items-center justify-center my-1 sprite-box w-10 h-10 mx-auto">${SPRITES[art.icon]}</div>
+          <div class="text-[6px] text-white text-center leading-tight">${art.name}</div>
+          <div class="text-[6px] text-[#fde047] text-center">${art.desc}</div>
+        `;
+        adiv.addEventListener('click', () => {
+          Sound.heal();
+          state.inventory.push({ ...art, uid: Date.now() + Math.random() });
+          proceedAfterReward();
+        });
+        box.appendChild(adiv);
+
+        el('screen-reward').classList.remove('hidden');
+      }
+
+      function proceedAfterReward() {
+        el('screen-reward').classList.add('hidden');
+        // После 5-го боя (индекс 4) проверяем Торговца (3 раза) или Обелиск (5 раз)
+        if (state.waveIdx === 4 && !state.eventTriggeredThisFloor) {
+          state.eventTriggeredThisFloor = true;
+          if (MERCHANT_FLOORS.includes(state.floor)) {
+            openMerchant();
+            return;
+          }
+          if (OBELISK_FLOORS.includes(state.floor)) {
+            openObelisk();
+            return;
+          }
+        }
+        advanceWave();
+      }
+
+      function advanceWave() {
+        if (state.waveIdx >= 10) {
+          state.floor++;
+          state.waveIdx = 0;
+          state.waves = generateFloorWaves(state.floor);
+          state.eventTriggeredThisFloor = false;
+          state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.3));
+          logMsg(`НОВЫЙ ЭТАЖ ${state.floor}/10! (+30% ОЗ)`);
+          startWave(0);
+        } else {
+          startWave(state.waveIdx + 1);
+        }
+      }
+
+      function openMerchant() {
+        el('merchant-sprite').innerHTML = SPRITES.merchant;
+        el('merchant-gold').textContent = state.gold;
+        const list = el('merchant-items');
+        list.innerHTML = '';
+
+        const art1 = ARTIFACTS_DB.filter(a => a.rarity === 'rare' || a.rarity === 'legend')[Math.floor(Math.random() * 10)] || ARTIFACTS_DB[12];
+        const art2 = ARTIFACTS_DB.filter(a => a.rarity === 'epic')[Math.floor(Math.random() * 5)] || ARTIFACTS_DB[24];
+
+        const offers = [
+          { name: 'ЗЕЛЬЕ ЖИЗНИ', desc: 'Исцелить +35 ОЗ', price: 35, buy: () => { state.hp = Math.min(state.maxHp, state.hp + 35); } },
+          { name: 'ТРЕНИРОВКА', desc: '+2 к силе атаки навсегда', price: 65, buy: () => { state.obeliskDmg += 2; recalcStats(); } },
+          { name: art1.name, desc: `${RARITY_INFO[art1.rarity].name}: ${art1.desc}`, price: 85, buy: () => { state.inventory.push({ ...art1, uid: Date.now() + Math.random() }); } },
+          { name: art2.name, desc: `${RARITY_INFO[art2.rarity].name}: ${art2.desc}`, price: 130, buy: () => { state.inventory.push({ ...art2, uid: Date.now() + Math.random() }); } }
+        ];
+
+        offers.forEach(o => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between bg-[#1a1426] border-2 border-[#5c4b75] p-2 rounded';
+          row.innerHTML = `
+            <div>
+              <div class="text-[7px] text-[#facc15]">${o.name}</div>
+              <div class="text-[6px] text-[#cbd5e1] mt-1">${o.desc}</div>
+            </div>
+            <button class="px-btn px-2 py-1.5 bg-[#eab308] text-black text-[7px]">${o.price} ЗОЛ.</button>
+          `;
+          const btn = row.querySelector('button');
+          btn.disabled = state.gold < o.price;
+          btn.addEventListener('click', () => {
+            if (state.gold < o.price) return;
+            Sound.heal();
+            state.gold -= o.price;
+            o.buy();
+            btn.disabled = true;
+            btn.textContent = 'КУПЛЕНО';
+            el('merchant-gold').textContent = state.gold;
+            updateUI();
+          });
+          list.appendChild(row);
+        });
+
+        el('screen-merchant').classList.remove('hidden');
+      }
+
+      function openObelisk() {
+        el('obelisk-sprite').innerHTML = SPRITES.obelisk;
+        const box = el('obelisk-choices');
+        box.innerHTML = '';
+        const choices = shuffle(OBELISK_BUFFS).slice(0, 3);
+        choices.forEach(b => {
+          const btn = document.createElement('button');
+          btn.className = 'px-btn w-full p-3 bg-[#2e1065] text-white text-left flex flex-col gap-1 border-[#c084fc]';
+          btn.innerHTML = `<span class="text-[8px] text-[#e9d5ff]">${b.name}</span><span class="text-[6px] text-[#cbd5e1]">${b.desc}</span>`;
+          btn.addEventListener('click', () => {
+            Sound.victory();
+            b.apply(state);
+            state.obeliskBuffs.push(b.name);
+            el('screen-obelisk').classList.add('hidden');
+            advanceWave();
+          });
+          box.appendChild(btn);
+        });
+        el('screen-obelisk').classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 6. КУКЛА ГЕРОЯ, ИНВЕНТАРЬ И ИНФО О ВРАГЕ
+      // ============================================================
+      function openHeroModal() {
+        Sound.click();
+        el('hero-doll-sprite').innerHTML = SPRITES.hero;
+        el('hero-stats-summary').innerHTML = `
+          УРОВЕНЬ: <span class="text-[#4ade80]">${state.level}</span> (Опыт: ${state.xp}/${state.xpToNext})<br/>
+          ОЗ: <span class="text-[#22c55e]">${state.hp}/${state.maxHp}</span> | ЭНЕРГИЯ: <span class="text-[#ffd93d]">${state.maxEnergy}</span><br/>
+          БОНУС УРОНА: <span class="text-[#facc15]">+${state.dmgBonus}</span> | ЩИТ/ХОД: <span class="text-[#60a5fa]">+${state.startBlockBonus}</span>
+        `;
+
+        const slotNames = { weapon: 'ОРУЖИЕ', armor: 'БРОНЯ', ring: 'КОЛЬЦО', amulet: 'АМУЛЕТ' };
+        const slotsBox = el('hero-equip-slots');
+        slotsBox.innerHTML = '';
+        Object.keys(slotNames).forEach(slotKey => {
+          const item = state.equipped[slotKey];
+          const div = document.createElement('div');
+          div.className = 'p-1.5 rounded border-2 text-[6px] ' + (item ? `rarity-${item.rarity}` : 'bg-[#120e1a] border-[#3c3052]');
+          if (item) {
+            div.innerHTML = `<div class="text-[#facc15]">${slotNames[slotKey]}:</div><div class="text-white mt-0.5">${item.name}</div><div class="text-[#fde047]">${item.desc}</div><div class="text-[#94a3b8] text-[5px] mt-0.5">(нажми, чтобы снять)</div>`;
+            div.style.cursor = 'pointer';
+            div.addEventListener('click', () => {
+              state.inventory.push(item);
+              state.equipped[slotKey] = null;
+              recalcStats();
+              openHeroModal();
+              updateUI();
+            });
+          } else {
+            div.innerHTML = `<div class="text-[#64748b]">${slotNames[slotKey]}: пусто</div>`;
+          }
+          slotsBox.appendChild(div);
+        });
+
+        el('hero-obelisk-list').textContent = state.obeliskBuffs.length ? state.obeliskBuffs.join(' • ') : 'Пока нет';
+
+        const invBox = el('hero-inventory');
+        invBox.innerHTML = '';
+        if (state.inventory.length === 0) {
+          invBox.innerHTML = '<div class="text-[6px] text-[#64748b] col-span-2 text-center py-4">Инвентарь пуст</div>';
+        } else {
+          state.inventory.forEach((item, idx) => {
+            const ri = RARITY_INFO[item.rarity];
+            const card = document.createElement('div');
+            card.className = `p-1.5 rounded border-2 cursor-pointer rarity-${item.rarity} flex flex-col gap-0.5`;
+            card.innerHTML = `
+              <div class="text-[5px]" style="color:${ri.color}">${ri.name}</div>
+              <div class="text-[6px] text-white">${item.name}</div>
+              <div class="text-[6px] text-[#fde047]">${item.desc}</div>
+            `;
+            card.addEventListener('click', () => {
+              Sound.click();
+              const prev = state.equipped[item.slot];
+              if (prev) state.inventory.push(prev);
+              state.equipped[item.slot] = item;
+              state.inventory.splice(idx, 1);
+              recalcStats();
+              openHeroModal();
+              updateUI();
+            });
+            invBox.appendChild(card);
+          });
+        }
+
+        el('screen-hero').classList.remove('hidden');
+      }
+
+      function showEnemyInfo() {
+        if (!state.enemy) return;
+        Sound.click();
+        el('info-enemy-sprite').innerHTML = SPRITES[state.enemy.sprite];
+        el('info-enemy-name').textContent = state.enemy.name;
+        el('info-enemy-desc').textContent = state.enemy.desc;
+        el('info-enemy-stats').innerHTML = `ОЗ: ${state.enemy.hp}/${state.enemy.maxHp}<br/>НАГРАДА: ${state.enemy.gold} зол. | ${state.enemy.xp} опыта`;
+        el('screen-enemy-info').classList.remove('hidden');
+      }
+
+      function showEndScreen(isWin) {
+        el('end-title').textContent = isWin ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
+        el('end-title').style.color = isWin ? '#facc15' : '#ef4444';
+        el('end-subtitle').textContent = isWin
+          ? 'Вы одолели Древнего Дракона Смерти и очистили все 10 этажей!'
+          : `Вы пали на этаже ${state.floor}, бой ${state.waveIdx + 1}/11 (${state.enemy ? state.enemy.name : ''}).`;
+        el('end-stats').innerHTML = `
+          ЭТАЖ: ${state.floor}/10<br/>
+          УРОВЕНЬ: ${state.level}<br/>
+          ЗОЛОТО: ${state.gold}<br/>
+          УРОНА НАНЕСЕНО: ${state.totalDmg}<br/>
+          КАРТ В КОЛОДЕ: ${state.masterDeck.length}<br/>
+          ОБЕЛИСКОВ: ${state.obeliskBuffs.length}/5
+        `;
+        el('screen-end').classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 7. ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+      // ============================================================
+      function updateUI() {
+        el('hud-wave').textContent = `ЭТ.${state.floor} | ${state.waveIdx + 1}/11`;
+        el('gold-value').textContent = state.gold;
+
+        if (state.enemy) {
+          const ePct = Math.max(0, (state.enemy.hp / state.enemy.maxHp) * 100);
+          el('enemy-hp-bar').style.width = `${ePct}%`;
+          el('enemy-hp-text').textContent = `${state.enemy.hp}/${state.enemy.maxHp}`;
+          const eb = el('enemy-block-badge');
+          if (state.enemy.block > 0) {
+            eb.classList.remove('hidden');
+            el('enemy-block-val').textContent = state.enemy.block;
+          } else {
+            eb.classList.add('hidden');
+          }
+          const nextMove = state.enemy.moves[state.enemyMoveIdx % state.enemy.moves.length];
+          const intentEl = el('enemy-intent');
+          if (nextMove.t === 'atk') intentEl.textContent = `⚔ ${nextMove.v}`;
+          else if (nextMove.t === 'blk') intentEl.textContent = `🛡 +${nextMove.v}`;
+          else intentEl.textContent = `✚ +${nextMove.v}`;
+        }
+
+        const hPct = Math.max(0, (state.hp / state.maxHp) * 100);
+        el('hero-hp-bar').style.width = `${hPct}%`;
+        el('hero-hp-text').textContent = `${state.hp}/${state.maxHp}`;
+        el('hero-lvl').textContent = `УР.${state.level}`;
+        el('hero-xp-bar').style.width = `${Math.min(100, (state.xp / state.xpToNext) * 100)}%`;
+        el('hero-block-val').textContent = state.block;
+        el('hero-dmg-val').textContent = state.dmgBonus;
+
+        el('energy-text').textContent = `${state.energy}/${state.maxEnergy}`;
+        el('draw-count').textContent = state.drawPile.length;
+        el('discard-count').textContent = state.discardPile.length;
+        el('btn-end-turn').disabled = !state.isPlayerTurn;
+
+        const handBox = el('hand-container');
+        handBox.innerHTML = '';
+        state.hand.forEach((c, idx) => {
+          const ri = RARITY_INFO[c.rarity] || RARITY_INFO.common;
+          const canPlay = state.isPlayerTurn && state.energy >= c.cost;
+          const div = document.createElement('div');
+          div.className = `game-card rarity-${c.rarity} ${canPlay ? '' : 'unplayable'}`;
+          const dmgText = (c.type === 'attack' || c.type === 'hybrid')
+            ? `${c.val + state.dmgBonus} УР.` + (c.blockVal ? ` +${c.blockVal} Щ` : '')
+            : c.desc;
+          div.innerHTML = `
+            <div class="cost-orb">${c.cost}</div>
+            <div class="text-[5px] text-right" style="color:${ri.color}">${ri.name}</div>
+            <div class="flex items-center justify-center my-1 sprite-box w-10 h-10 mx-auto">${SPRITES[c.icon]}</div>
+            <div class="text-[6px] text-white text-center leading-tight">${c.name}</div>
+            <div class="text-[6px] text-[#ffe899] text-center">${dmgText}</div>
+          `;
+          div.addEventListener('click', () => playCard(idx));
+          handBox.appendChild(div);
+        });
+      }
+
+      // ============================================================
+      // 8. ИНИЦИАЛИЗАЦИЯ И ОБРАБОТЧИКИ СОБЫТИЙ
+      // ============================================================
+      function bindEvents() {
+        el('start-logo-sprite').innerHTML = SPRITES.hero;
+
+        el('btn-play').addEventListener('click', startNewGame);
+        el('btn-restart').addEventListener('click', startNewGame);
+        el('btn-end-turn').addEventListener('click', endTurn);
+        el('btn-skip-reward').addEventListener('click', () => { Sound.click(); proceedAfterReward(); });
+        el('btn-leave-merchant').addEventListener('click', () => {
+          Sound.click();
+          el('screen-merchant').classList.add('hidden');
+          advanceWave();
+        });
+        el('btn-open-hero').addEventListener('click', openHeroModal);
+        el('btn-close-hero').addEventListener('click', () => { Sound.click(); el('screen-hero').classList.add('hidden'); });
+        el('btn-close-enemy-info').addEventListener('click', () => { Sound.click(); el('screen-enemy-info').classList.add('hidden'); });
+        el('btn-mute').addEventListener('click', () => {
+          Sound.muted = !Sound.muted;
+          el('btn-mute').textContent = Sound.muted ? 'ВЫКЛ' : 'ЗВУК';
+        });
+
+        // Долгое нажатие и ПКМ на врага
+        const enemyWrap = el('enemy-sprite-wrap');
+        let pressTimer = null;
+        const startPress = () => { pressTimer = setTimeout(showEnemyInfo, 450); };
+        const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+        enemyWrap.addEventListener('touchstart', startPress, { passive: true });
+        enemyWrap.addEventListener('touchend', cancelPress);
+        enemyWrap.addEventListener('touchcancel', cancelPress);
+        enemyWrap.addEventListener('mousedown', startPress);
+        enemyWrap.addEventListener('mouseup', cancelPress);
+        enemyWrap.addEventListener('mouseleave', cancelPress);
+        enemyWrap.addEventListener('contextmenu', (e) => { e.preventDefault(); cancelPress(); showEnemyInfo(); });
+      }
+
+      document.addEventListener('DOMContentLoaded', bindEvents);
+    })();
+  </script>
+</body>
+</html>
