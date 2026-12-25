@@ -1,0 +1,15 @@
+{
+  "project": "Пиксельный Клинок: Колода Героя",
+  "version": "10f-bosses-5rarities",
+  "entry": "www/index.html",
+  "targetPlatform": "android-apk",
+  "maxApkSizeMb": 100,
+  "floors": 10,
+  "encountersPerFloor": 11,
+  "rarities": ["common", "uncommon", "rare", "legend", "epic"],
+  "events": {
+    "merchants": 3,
+    "obelisks": 5
+  },
+  "notes": "Положите актуальный файл index.html из окна Preview в папку www/index.html перед загрузкой на GitHub."
+}

@@ -1,0 +1,11 @@
+{
+  "appId": "com.example.pixelblade",
+  "appName": "Pixel Blade",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
